@@ -201,6 +201,12 @@
     <h3>2. Catégories = tes listes de lecture Spotify</h3>
     <p class="m">Coche les listes à afficher comme catégories. Utilise tes propres listes : celles créées par Spotify peuvent être refusées.</p>
     <div class="row"><button type="button" id="loadPlaylists" disabled>Charger mes listes 📂</button></div>
+    <div class="row">
+      <label style="font-weight:400;margin:0"><input type="checkbox" id="fOwn" checked> Créées par moi seulement</label>
+      <label style="font-weight:400;margin:0"><input type="checkbox" id="fMin" checked> 5 chansons et plus</label>
+    </div>
+    <input type="text" id="plFilter" placeholder="Filtrer par nom…" autocomplete="off" aria-label="Filtrer les listes par nom">
+    <p id="plCount" class="m"></p>
     <div id="plList"></div>
 
     <h3>3. Équipes</h3>
@@ -222,7 +228,7 @@
     <p id="setMsg" class="m" aria-live="polite"></p>
 
     <details><summary>Journal de diagnostic</summary><div id="log" role="log">Prêt.</div></details>
-    <p class="ver">À vous le titre ! · v5</p>
+    <p class="ver">À vous le titre ! · v6</p>
   </div>
 </div>
 
@@ -251,6 +257,7 @@ let state = {
   points: 10, start: 30, dur: 15, choose: true
 };
 let allPlaylists = [];      // listes de l'utilisateur
+let myId = "";              // identifiant Spotify de l'utilisateur
 const trackCache = {};      // id liste -> pistes
 let curCat = null, curTrack = null, revealed = false, playing = false, started = false, stopTimer = null, busy = false;
 
@@ -375,11 +382,12 @@ async function activateAudio() { try { if (player) await player.activateElement(
 async function loadPlaylists() {
   $("setMsg").textContent = "Chargement de tes listes…";
   try {
+    if (!myId) { const me = await api("GET", "/me"); if (me.ok && me.data) myId = me.data.id || ""; }
     let url = "/me/playlists?limit=50", out = [];
     while (url && out.length < 300) {
       const r = await api("GET", url);
       if (!r.ok) throw new Error("HTTP " + r.status + (r.status === 403 || r.status === 401 ? " — reconnecte-toi pour accorder l'accès aux listes" : ""));
-      out = out.concat((r.data.items || []).filter(p => p && p.id).map(p => ({ id: p.id, name: p.name || "Sans nom", count: p.tracks?.total ?? p.items?.total ?? null })));
+      out = out.concat((r.data.items || []).filter(p => p && p.id).map(p => ({ id: p.id, name: p.name || "Sans nom", owner: p.owner?.id || "", count: p.tracks?.total ?? p.items?.total ?? null })));
       url = r.data.next;
     }
     allPlaylists = out;
@@ -388,7 +396,17 @@ async function loadPlaylists() {
   } catch (e) { $("setMsg").textContent = "Impossible de charger les listes : " + e.message; log("Listes : " + e.message, "err"); }
 }
 function renderPlaylistChoices() {
-  $("plList").replaceChildren(...allPlaylists.map(p => {
+  const q = $("plFilter").value.trim().toLowerCase();
+  const isSel = p => state.cats.some(c => c.id === p.id);
+  const shown = allPlaylists.filter(p => {
+    if (isSel(p)) return true;                                   // une liste cochée reste toujours visible
+    if ($("fOwn").checked && myId && p.owner && p.owner !== myId) return false;
+    if ($("fMin").checked && p.count != null && p.count < 5) return false;
+    if (q && !p.name.toLowerCase().includes(q)) return false;
+    return true;
+  }).sort((a, b) => isSel(b) - isSel(a));
+  $("plCount").textContent = allPlaylists.length ? shown.length + " liste(s) affichée(s) sur " + allPlaylists.length : "";
+  $("plList").replaceChildren(...shown.map(p => {
     const row = document.createElement("label"); row.className = "pl";
     const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = state.cats.some(c => c.id === p.id);
     cb.addEventListener("change", () => {
@@ -616,6 +634,8 @@ $("refreshDevices").addEventListener("click", () => refreshDevices(false));
 $("activate").addEventListener("click", activateAudio);
 $("deviceSelect").addEventListener("change", () => { localStorage.setItem("spotify_device", device()); updateSettingsUI(); });
 $("loadPlaylists").addEventListener("click", loadPlaylists);
+["fOwn", "fMin"].forEach(id => $(id).addEventListener("change", renderPlaylistChoices));
+$("plFilter").addEventListener("input", renderPlaylistChoices);
 $("applySettings").addEventListener("click", () => applySettings(false));
 $("newGame").addEventListener("click", () => { if (confirm("Remettre les scores à zéro et recommencer à la manche 1 ?")) applySettings(true); });
 $("search").addEventListener("input", renderCats);
