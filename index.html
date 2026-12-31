@@ -1,298 +1,505 @@
-
 <!DOCTYPE html>
-<html lang="fr">
+<html lang="fr-CA">
 <head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Lecture Spotify (PKCE + Web Playback SDK) — correctifs autoplay</title>
-  <style>
-    :root { --green:#1db954; --grey:#666; --err:#b00020; --warn:#b26b00; }
-    body { font-family: system-ui, -apple-system, Segoe UI, Roboto, Ubuntu, Cantarell, 'Noto Sans', 'Helvetica Neue', Arial, sans-serif; margin: 2rem; }
-    header { display:flex; align-items:center; gap:1rem; }
-    code { background:#f6f8fa; padding:0.2rem 0.4rem; border-radius:4px; }
-    .row { display:flex; gap:0.75rem; flex-wrap:wrap; align-items:center; }
-    input[type=text] { width: 36rem; max-width:100%; padding:0.5rem; }
-    button { padding:0.5rem 0.75rem; cursor:pointer; }
-    button.primary { background: var(--green); color:white; border: none; }
-    button[disabled] { opacity: 0.6; cursor: not-allowed; }
-    #log { white-space: pre-wrap; background:#fafafa; border:1px solid #ddd; padding:0.75rem; border-radius:6px; min-height:3rem; }
-    .muted { color: var(--grey); }
-    .ok { color: var(--green); font-weight:600; }
-    .warn { color: var(--warn); font-weight:600; }
-    .err { color: var(--err); font-weight:600; }
-    .hint { font-size: 0.9rem; color:#444; }
-  </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#121c17">
+<title>Lecture Spotify | Luc</title>
+<style>
+  :root {
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    --green: #16853e;
+    --muted: #526158;
+    --err: #ae2438;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #f5f8f5; color: #17231b; }
+  main { max-width: 760px; margin: auto; padding: 16px; }
+  h1 { font-size: clamp(1.5rem, 5vw, 2.2rem); }
+  .card {
+    background: white;
+    border: 1px solid #d7e2d9;
+    border-radius: 16px;
+    padding: 18px;
+    margin: 14px 0;
+  }
+  .row { display: flex; flex-wrap: wrap; gap: 9px; margin: 12px 0; }
+  button {
+    border: 1px solid #cad8cf;
+    background: #eef3ef;
+    border-radius: 10px;
+    padding: 11px 14px;
+    min-height: 44px;
+    font: inherit;
+    cursor: pointer;
+  }
+  button.primary { background: var(--green); color: white; }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  button:focus-visible, input:focus-visible {
+    outline: 3px solid #1464d2;
+    outline-offset: 2px;
+  }
+  input {
+    display: block;
+    width: 100%;
+    padding: 13px;
+    border: 1px solid #9cb1a2;
+    border-radius: 10px;
+    font: inherit;
+  }
+  label { display: block; margin: 16px 0 6px; font-weight: 600; }
+  .muted { color: var(--muted); line-height: 1.5; }
+  .ok { color: var(--green); }
+  .err { color: var(--err); }
+  #log {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    max-height: 280px;
+    overflow-y: auto;
+    background: #f7faf8;
+    padding: 12px;
+    border-radius: 10px;
+    min-height: 60px;
+  }
+  #log div { margin: 5px 0; }
+  [hidden] { display: none !important; }
+  @media(max-width: 480px) {
+    .row button { flex: 1 1 42%; }
+  }
+</style>
 </head>
 <body>
-  <header>
-    <h1>Se brancher à Spotify et jouer une chanson</h1>
-    <span id="premium-info" class="muted">(Compte Premium requis pour la lecture dans le navigateur)</span>
-  </header>
+<main>
+  <h1>🎵 Se brancher à Spotify et jouer une chanson</h1>
+  <p class="muted">Compte Spotify Premium requis pour la lecture.</p>
 
-  <section class="hint" id="envHint" style="display:none; margin-bottom:0.75rem;"></section>
+  <section class="card">
+    <p>
+      1. Connecte-toi à Spotify.<br>
+      2. Sur iPhone, touche <strong>Activer l'audio</strong>.<br>
+      3. Colle un lien Spotify, puis touche <strong>Jouer</strong>.
+    </p>
 
-  <section>
-    <p>1) Cliquez <strong>Se connecter</strong> pour autoriser l'application.<br />
-       2) Cliquez <strong>Activer l’audio</strong> si demandé (utile sur Safari/iOS).<br />
-       3) Entrez une URL/URI Spotify (ex.: <code>https://open.spotify.com/track/...</code> ou <code>spotify:track:...</code>) et cliquez <strong>Jouer</strong>.</p>
     <div class="row">
-      <button id="loginBtn" class="primary">Se connecter à Spotify</button>
-      <button id="logoutBtn" title="Nettoie les jetons" style="display:none;">Se déconnecter</button>
-      <span id="authStatus" class="muted"></span>
+      <button id="login" class="primary">Se connecter à Spotify</button>
+      <button id="logout" hidden>Se déconnecter</button>
+      <span id="status">Non connecté</span>
     </div>
-    <div class="row" style="margin-top:0.75rem;">
-      <input id="trackInput" type="text" placeholder="Collez une URL/URI Spotify (p. ex. https://open.spotify.com/track/11dFghVXANMlKmJXsNCbNl)" />
-      <button id="activateBtn" disabled>Activer l’audio 🔊</button>
-      <button id="playBtn" class="primary" disabled>Jouer ▶︎</button>
-      <button id="pauseBtn" disabled>Pause ⏸︎</button>
-      <button id="resumeBtn" disabled>Reprendre ⏵︎</button>
+
+    <label for="track">Lien ou URI Spotify</label>
+    <input id="track" type="text" inputmode="url"
+      placeholder="https://open.spotify.com/track/...">
+
+    <div class="row">
+      <button id="activate" disabled>Activer l'audio 🔊</button>
+      <button id="play" class="primary" disabled>Jouer ▶</button>
+      <button id="pause" disabled>Pause ⏸</button>
+      <button id="resume" disabled>Reprendre ▶</button>
     </div>
-    <div class="row" style="margin-top:0.25rem;">
-      <small id="deviceInfo" class="muted">Appareil navigateur: <em>(en attente…)</em></small>
-    </div>
+
+    <p id="device" class="muted">Appareil navigateur : en attente…</p>
   </section>
 
-  <section style="margin-top:1rem;">
-    <div id="log" aria-live="polite">Prêt.</div>
+  <section class="card">
+    <strong>Journal de diagnostic</strong>
+    <div id="log" role="log" aria-live="polite">Prêt.</div>
   </section>
 
-  <!-- SDK Spotify -->
-  <script src="https://potify-player.js</script>
+  <p class="muted">
+    Cette page teste la connexion et la lecture Spotify.
+    Elle n'est pas affiliée à Spotify.
+  </p>
+</main>
 
-  <script>
-    // === Paramètres fournis par Luc ===
-    const CLIENT_ID = '1d3b46cc1be34f21a8922d6181460d45';
-    const REDIRECT_URI = 'https://octetsluc.github.io/trouverlachanson/';
+<script>
+"use strict";
 
-    // === Scopes nécessaires ===
-    const SCOPES = [
-      'streaming',
-      'user-modify-playback-state',
-      'user-read-playback-state',
-      'user-read-email',
-      'user-read-private'
-    ];
+const CLIENT_ID = "1d3b46cc1be34f21a8922d6181460d45";
+const REDIRECT_URI = "https://octetsluc.github.io/trouverlachanson/";
+const TOKEN_URL = "https://accounts.spotify.com/api/token";
+const SCOPES = [
+  "streaming",
+  "user-modify-playback-state",
+  "user-read-playback-state"
+];
 
-    const SPOTIFY_ACCOUNTS = 'https://accounts.spotify.com';
-    const AUTH_URL = SPOTIFY_ACCOUNTS + '/authorize';
-    const TOKEN_URL = SPOTIFY_ACCOUNTS + '/api/token';
+const $ = id => document.getElementById(id);
+let accessToken = "";
+let refreshToken = "";
+let expiresAt = 0;
+let player = null;
+let deviceId = "";
+let sdkReady = false;
+let refreshPending = null;
 
-    const els = {
-      loginBtn: document.getElementById('loginBtn'),
-      logoutBtn: document.getElementById('logoutBtn'),
-      authStatus: document.getElementById('authStatus'),
-      trackInput: document.getElementById('trackInput'),
-      activateBtn: document.getElementById('activateBtn'),
-      playBtn: document.getElementById('playBtn'),
-      pauseBtn: document.getElementById('pauseBtn'),
-      resumeBtn: document.getElementById('resumeBtn'),
-      deviceInfo: document.getElementById('deviceInfo'),
-      log: document.getElementById('log'),
-      envHint: document.getElementById('envHint')
-    };
+function log(text, level = "") {
+  const div = document.createElement("div");
+  div.textContent = text;
+  div.className = level;
+  $("log").appendChild(div);
+  $("log").scrollTop = $("log").scrollHeight;
+  console.log(text);
+}
 
-    let accessToken = null; // jeton d'accès OAuth
-    let refreshToken = null; // jeton de rafraîchissement
-    let tokenExpiresAt = 0; // ms epoch
-    let player = null; // instance Web Playback SDK
-    let deviceId = null; // id de l'appareil navigateur
+function updateUI() {
+  const connected = !!accessToken;
+  const ready = connected && !!deviceId;
 
-    // === Détection plateforme (pour messages/autoplay) ===
-    const ua = navigator.userAgent || navigator.vendor || window.opera;
-    const isIOS = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-    const isSafari = /^((?!chrome|android).)*safari/i.test(ua);
-    if (isIOS || isSafari) {
-      els.envHint.style.display = 'block';
-      els.envHint.textContent = 'Safari/iOS: l’autoplay est bloqué. Cliquez « Activer l’audio » avant de lancer la lecture.';
+  $("status").textContent = connected ? "Connecté" : "Non connecté";
+  $("login").hidden = connected;
+  $("logout").hidden = !connected;
+
+  for (const id of ["activate", "play", "pause", "resume"]) {
+    $(id).disabled = !ready;
+  }
+}
+
+function saveTokens() {
+  sessionStorage.setItem("spotify_tokens", JSON.stringify({
+    accessToken, refreshToken, expiresAt
+  }));
+}
+
+function restoreTokens() {
+  try {
+    const t = JSON.parse(sessionStorage.getItem("spotify_tokens") || "null");
+    if (t) {
+      accessToken = t.accessToken || "";
+      refreshToken = t.refreshToken || "";
+      expiresAt = Number(t.expiresAt) || 0;
     }
+  } catch {
+    sessionStorage.removeItem("spotify_tokens");
+  }
+}
 
-    function log(msg, cls) {
-      const p = document.createElement('div');
-      if (cls) p.className = cls;
-      p.textContent = msg;
-      els.log.appendChild(p);
-      els.log.scrollTop = els.log.scrollHeight;
-      console.log(msg);
-    }
+function randomString(length) {
+  const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~";
+  const bytes = crypto.getRandomValues(new Uint8Array(length));
+  return Array.from(bytes, b => chars[b % chars.length]).join("");
+}
 
-    // === Utilitaires PKCE ===
-    function generateRandomString(length) {
-      const possible = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
-      const values = new Uint8Array(length);
-      crypto.getRandomValues(values);
-      return Array.from(values).map(x => possible[x % possible.length]).join('');
-    }
-    async function sha256(plain) { return await window.crypto.subtle.digest('SHA-256', new TextEncoder().encode(plain)); }
-    function base64url(buffer) {
-      const bytes = new Uint8Array(buffer);
-      let binary = '';
-      bytes.forEach(b => binary += String.fromCharCode(b));
-      return btoa(binary).replace(/=/g,'').replace(/\+/g,'-').replace(/\//g,'_');
-    }
-    async function pkceChallengeFromVerifier(verifier) { return base64url(await sha256(verifier)); }
+function base64url(buffer) {
+  return btoa(String.fromCharCode(...new Uint8Array(buffer)))
+    .replace(/=/g, "")
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_");
+}
 
-    // === Connexion OAuth (Code + PKCE) ===
-    async function login() {
-      const state = generateRandomString(16);
-      const codeVerifier = generateRandomString(64);
-      const codeChallenge = await pkceChallengeFromVerifier(codeVerifier);
-      sessionStorage.setItem('pkce_verifier', codeVerifier);
-      sessionStorage.setItem('pkce_state', state);
-      const params = new URLSearchParams({
+async function login() {
+  try {
+    const verifier = randomString(64);
+    const state = randomString(32);
+    const hash = await crypto.subtle.digest(
+      "SHA-256",
+      new TextEncoder().encode(verifier)
+    );
+
+    sessionStorage.setItem("pkce_verifier", verifier);
+    sessionStorage.setItem("pkce_state", state);
+
+    const params = new URLSearchParams({
+      client_id: CLIENT_ID,
+      response_type: "code",
+      redirect_uri: REDIRECT_URI,
+      code_challenge_method: "S256",
+      code_challenge: base64url(hash),
+      state,
+      scope: SCOPES.join(" ")
+    });
+
+    location.assign("https://accounts.spotify.com/authorize?" + params);
+  } catch (e) {
+    log("Connexion impossible : " + e.message, "err");
+  }
+}
+
+async function tokenRequest(params) {
+  const response = await fetch(TOKEN_URL, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams(params)
+  });
+
+  if (!response.ok) {
+    throw new Error("OAuth HTTP " + response.status + " : " +
+      (await response.text()).slice(0, 300));
+  }
+
+  return response.json();
+}
+
+function acceptTokens(data) {
+  accessToken = data.access_token;
+  refreshToken = data.refresh_token || refreshToken;
+  expiresAt = Date.now() + (Number(data.expires_in) || 3600) * 1000;
+  saveTokens();
+  updateUI();
+}
+
+async function exchangeCode(code) {
+  const verifier = sessionStorage.getItem("pkce_verifier");
+  if (!verifier) throw new Error("Vérificateur PKCE introuvable.");
+
+  const data = await tokenRequest({
+    client_id: CLIENT_ID,
+    grant_type: "authorization_code",
+    code,
+    redirect_uri: REDIRECT_URI,
+    code_verifier: verifier
+  });
+
+  acceptTokens(data);
+  sessionStorage.removeItem("pkce_verifier");
+  sessionStorage.removeItem("pkce_state");
+  log("Authentification réussie.", "ok");
+}
+
+async function validToken() {
+  if (accessToken && Date.now() < expiresAt - 60000) {
+    return accessToken;
+  }
+
+  if (!refreshToken) {
+    throw new Error("Session expirée. Reconnecte-toi.");
+  }
+
+  if (!refreshPending) {
+    refreshPending = (async () => {
+      const data = await tokenRequest({
         client_id: CLIENT_ID,
-        response_type: 'code',
-        redirect_uri: REDIRECT_URI,
-        code_challenge_method: 'S256',
-        code_challenge: codeChallenge,
-        state,
-        scope: SCOPES.join(' ')
+        grant_type: "refresh_token",
+        refresh_token: refreshToken
       });
-      window.location.assign(AUTH_URL + '?' + params.toString());
-    }
+      acceptTokens(data);
+      return accessToken;
+    })().finally(() => { refreshPending = null; });
+  }
 
-    async function exchangeToken(code) {
-      const verifier = sessionStorage.getItem('pkce_verifier');
-      if (!verifier) { log('Code verifier PKCE introuvable. Veuillez relancer la connexion.', 'err'); return; }
-      const body = new URLSearchParams({
-        client_id: CLIENT_ID,
-        grant_type: 'authorization_code',
-        code: code,
-        redirect_uri: REDIRECT_URI,
-        code_verifier: verifier
-      });
-      const resp = await fetch(TOKEN_URL, { method:'POST', headers:{ 'Content-Type':'application/x-www-form-urlencoded' }, body });
-      if (!resp.ok) { log('Échec de l\'échange du code: ' + (await resp.text()), 'err'); throw new Error('Token exchange failed'); }
-      const data = await resp.json();
-      accessToken = data.access_token; refreshToken = data.refresh_token || null; tokenExpiresAt = Date.now() + (data.expires_in || 3600) * 1000;
-      sessionStorage.setItem('access_token', accessToken); if (refreshToken) sessionStorage.setItem('refresh_token', refreshToken);
-      sessionStorage.removeItem('pkce_verifier'); sessionStorage.removeItem('pkce_state');
-      els.authStatus.textContent = 'Connecté'; els.logoutBtn.style.display = 'inline-block';
-      log('Authentification réussie.', 'ok');
-    }
+  return refreshPending;
+}
 
-    function restoreTokensFromStorage() {
-      const t = sessionStorage.getItem('access_token');
-      if (t) { accessToken = t; els.authStatus.textContent = 'Connecté'; els.logoutBtn.style.display = 'inline-block'; return true; }
-      return false;
-    }
+function logout() {
+  accessToken = "";
+  refreshToken = "";
+  expiresAt = 0;
+  deviceId = "";
 
-    function logout() {
-      accessToken = null; refreshToken = null; tokenExpiresAt = 0;
-      sessionStorage.removeItem('access_token'); sessionStorage.removeItem('refresh_token');
-      els.authStatus.textContent = ''; els.logoutBtn.style.display = 'none';
-      els.playBtn.disabled = true; els.pauseBtn.disabled = true; els.resumeBtn.disabled = true; els.activateBtn.disabled = true;
-      log('Jetons nettoyés côté client.', 'warn');
-    }
+  sessionStorage.removeItem("spotify_tokens");
+  sessionStorage.removeItem("pkce_verifier");
+  sessionStorage.removeItem("pkce_state");
 
-    // === Initialisation du lecteur Web Playback SDK ===
-    function initPlayer() {
-      if (!accessToken) { log('Aucun jeton d\'accès. Connectez-vous d\'abord.', 'warn'); return; }
-      if (!window.Spotify || !window.Spotify.Player) {
-        log('SDK Spotify non chargé (extensions/bloqueur ?). Essayez de désactiver les bloqueurs et rechargez.', 'err');
-        return;
-      }
-      window.onSpotifyWebPlaybackSDKReady = () => {
-        player = new Spotify.Player({ name: 'Lecteur navigateur (Luc)', getOAuthToken: cb => cb(accessToken), volume: 0.5 });
+  if (player) {
+    player.disconnect();
+    player = null;
+  }
 
-        player.addListener('ready', ({ device_id }) => {
-          deviceId = device_id;
-          els.deviceInfo.textContent = 'Appareil navigateur: ' + device_id;
-          els.activateBtn.disabled = false; els.playBtn.disabled = false; els.pauseBtn.disabled = false; els.resumeBtn.disabled = false;
-          log('Lecteur prêt. Device ID: ' + device_id, 'ok');
+  $("device").textContent = "Appareil navigateur : en attente…";
+  updateUI();
+  log("Session locale effacée.");
+}
+
+function setupPlayer() {
+  if (!accessToken || player || !sdkReady || !window.Spotify?.Player) {
+    return;
+  }
+
+  player = new Spotify.Player({
+    name: "Lecteur navigateur (Luc)",
+    getOAuthToken: callback => {
+      validToken()
+        .then(callback)
+        .catch(e => {
+          log("Jeton indisponible : " + e.message, "err");
+          callback("");
         });
-        player.addListener('not_ready', ({ device_id }) => { log('Appareil hors ligne: ' + device_id, 'warn'); });
-        player.addListener('initialization_error', ({ message }) => log('Erreur init: ' + message, 'err'));
-        player.addListener('authentication_error', ({ message }) => log('Erreur auth SDK: ' + message, 'err'));
-        player.addListener('account_error', ({ message }) => log('Erreur compte (Premium requis ?): ' + message, 'err'));
+    },
+    volume: 0.5
+  });
 
-        player.connect();
-      };
+  player.addListener("ready", ({ device_id }) => {
+    deviceId = device_id;
+    $("device").textContent = "Appareil navigateur : " + deviceId;
+    updateUI();
+    log("Lecteur Spotify prêt.", "ok");
+  });
+
+  player.addListener("not_ready", ({ device_id }) => {
+    if (deviceId === device_id) deviceId = "";
+    updateUI();
+    log("Lecteur indisponible.");
+  });
+
+  for (const event of [
+    "initialization_error",
+    "authentication_error",
+    "account_error",
+    "playback_error"
+  ]) {
+    player.addListener(event, ({ message }) => {
+      log(event + " : " + message, "err");
+    });
+  }
+
+  player.connect().then(success => {
+    if (!success) {
+      log("Connexion du lecteur refusée.", "err");
+      player = null;
     }
+  }).catch(e => {
+    log("Erreur du lecteur : " + e.message, "err");
+    player = null;
+  });
+}
 
-    // === Fonctions de lecture ===
-    function toSpotifyURI(input) {
-      if (!input) return null;
-      const trimmed = input.trim();
-      if (trimmed.startsWith('spotify:')) { return { type: trimmed.split(':')[1], uri: trimmed }; }
-      try {
-        const u = new URL(trimmed);
-        if (u.hostname.includes('open.spotify.com')) {
-          const parts = u.pathname.split('/').filter(Boolean); // ["track", "id"]
-          const type = parts[0]; const id = parts[1]?.split('?')[0];
-          if (type && id) { return { type, uri: `spotify:${type}:${id}` }; }
-        }
-      } catch(_){}
+window.onSpotifyWebPlaybackSDKReady = () => {
+  sdkReady = true;
+  setupPlayer();
+};
+
+function parseURI(input) {
+  const text = (input || "").trim();
+  let type, id;
+
+  const match = /^spotify:(track|album|playlist):([A-Za-z0-9]{22})$/.exec(text);
+
+  if (match) {
+    type = match[1];
+    id = match[2];
+  } else {
+    try {
+      const url = new URL(text);
+      if (url.protocol !== "https:" ||
+          url.hostname !== "open.spotify.com") return null;
+
+      const parts = url.pathname.split("/").filter(Boolean);
+      if (parts[0]?.startsWith("intl-")) parts.shift();
+      if (parts.length !== 2) return null;
+      [type, id] = parts;
+    } catch {
       return null;
     }
+  }
 
-    async function ensureActivation() {
-      try { if (player && player.activateElement) { await player.activateElement(); log('Audio activé (interaction utilisateur).', 'ok'); } }
-      catch(e){ log('Activation audio refusée: ' + (e?.message || e), 'warn'); }
+  if (!["track", "album", "playlist"].includes(type) ||
+      !/^[A-Za-z0-9]{22}$/.test(id || "")) return null;
+
+  return { type, uri: `spotify:${type}:${id}` };
+}
+
+async function activateAudio() {
+  if (!player) return;
+  try {
+    await player.activateElement();
+    log("Audio activé.", "ok");
+  } catch (e) {
+    log("Activation audio : " + e.message, "err");
+  }
+}
+
+async function playbackRequest(action, body) {
+  try {
+    const token = await validToken();
+    if (!deviceId) throw new Error("Lecteur non prêt.");
+
+    const url = new URL("https://api.spotify.com/v1/me/player/" + action);
+    url.searchParams.set("device_id", deviceId);
+
+    const options = {
+      method: "PUT",
+      headers: { Authorization: "Bearer " + token }
+    };
+
+    if (body) {
+      options.headers["Content-Type"] = "application/json";
+      options.body = JSON.stringify(body);
     }
 
-    async function playInput() {
-      if (!accessToken) { log('Connectez-vous d\'abord.', 'warn'); return; }
-      if (!deviceId) { log('Le lecteur navigateur n\'est pas prêt (device_id absent).', 'warn'); return; }
-      const parsed = toSpotifyURI(els.trackInput.value);
-      if (!parsed) { log('Entrez une URL/URI Spotify valide.', 'warn'); return; }
+    const response = await fetch(url, options);
 
-      // Safari/iOS et certains Chrome: activation requise avant lecture
-      await ensureActivation();
+    if (response.status === 204 || response.status === 202) {
+      log("Commande Spotify acceptée.", "ok");
+    } else {
+      log("Spotify HTTP " + response.status + " : " +
+        (await response.text()).slice(0, 500), "err");
+    }
+  } catch (e) {
+    log("Commande impossible : " + e.message, "err");
+  }
+}
 
-      const url = new URL('https://api.spotify.com/v1/me/player/play');
-      url.searchParams.set('device_id', deviceId);
-      const body = (parsed.type === 'track') ? { uris: [ parsed.uri ] } : { context_uri: parsed.uri };
+function playInput() {
+  const item = parseURI($("track").value);
 
-      const resp = await fetch(url.toString(), {
-        method: 'PUT',
-        headers: { 'Authorization': 'Bearer ' + accessToken, 'Content-Type': 'application/json' },
-        body: JSON.stringify(body)
-      });
+  if (!item) {
+    log("Lien ou URI Spotify invalide.", "err");
+    return;
+  }
 
-      if (resp.status === 204) { log('Lecture démarrée: ' + parsed.uri, 'ok'); }
-      else {
-        const txt = await resp.text();
-        if (resp.status === 403 && txt.includes('PREMIUM_REQUIRED')) { log('Lecture refusée: compte Premium requis pour les commandes de lecture.', 'err'); }
-        else { log('Échec lecture (' + resp.status + '): ' + txt, 'err'); }
+  const body = item.type === "track"
+    ? { uris: [item.uri] }
+    : { context_uri: item.uri };
+
+  playbackRequest("play", body);
+}
+
+$("login").addEventListener("click", login);
+$("logout").addEventListener("click", logout);
+$("activate").addEventListener("click", activateAudio);
+$("play").addEventListener("click", playInput);
+$("pause").addEventListener("click", () => playbackRequest("pause"));
+$("resume").addEventListener("click", () => playbackRequest("play"));
+
+(async function init() {
+  restoreTokens();
+
+  const params = new URLSearchParams(location.search);
+  const code = params.get("code");
+  const error = params.get("error");
+
+  if (error) {
+    log("Autorisation refusée : " + error, "err");
+    history.replaceState({}, "", REDIRECT_URI);
+  }
+
+  if (code) {
+    const expected = sessionStorage.getItem("pkce_state");
+
+    if (!expected || expected !== params.get("state")) {
+      log("État OAuth invalide.", "err");
+      history.replaceState({}, "", REDIRECT_URI);
+    } else {
+      try {
+        await exchangeCode(code);
+      } catch (e) {
+        log("Échec OAuth : " + e.message, "err");
+      } finally {
+        history.replaceState({}, "", REDIRECT_URI);
       }
     }
+  }
 
-    async function pause() {
-      if (!accessToken) return;
-      const url = 'https://api.spotify.com/v1/me/player/pause?device_id=' + encodeURIComponent(deviceId || '');
-      const resp = await fetch(url, { method: 'PUT', headers: { 'Authorization': 'Bearer ' + accessToken } });
-      log(resp.status === 204 ? 'Lecture mise en pause.' : 'Pause: ' + resp.status, resp.status === 204 ? 'ok' : 'warn');
+  if (accessToken) {
+    try {
+      await validToken();
+      setupPlayer();
+    } catch (e) {
+      log(e.message, "err");
+      logout();
     }
-    async function resume() {
-      if (!accessToken) return;
-      const url = 'https://api.spotify.com/v1/me/player/play?device_id=' + encodeURIComponent(deviceId || '');
-      const resp = await fetch(url, { method: 'PUT', headers: { 'Authorization': 'Bearer ' + accessToken } });
-      log(resp.status === 204 ? 'Lecture reprise.' : 'Reprise: ' + resp.status, resp.status === 204 ? 'ok' : 'warn');
-    }
+  } else {
+    log("Clique sur Se connecter à Spotify pour commencer.");
+  }
 
-    // === Wiring UI ===
-    els.loginBtn.addEventListener('click', login);
-    els.logoutBtn.addEventListener('click', logout);
-    els.activateBtn.addEventListener('click', ensureActivation);
-    els.playBtn.addEventListener('click', playInput);
-    els.pauseBtn.addEventListener('click', pause);
-    els.resumeBtn.addEventListener('click', resume);
+  updateUI();
+})();
+</script>
 
-    // === Au chargement: traiter le callback OAuth ===
-    (async function init() {
-      const hadToken = restoreTokensFromStorage();
-      const params = new URLSearchParams(window.location.search);
-      const code = params.get('code'); const stateReturned = params.get('state');
-      if (code) {
-        try {
-          const expectedState = sessionStorage.getItem('pkce_state');
-          if (!expectedState || expectedState !== stateReturned) { log('État OAuth inattendu. Opération annulée pour sécurité.', 'err'); }
-          else { await exchangeToken(code); history.replaceState({}, document.title, REDIRECT_URI); }
-        } catch (e) { console.error(e); }
-      }
-      if (accessToken || hadToken) { initPlayer(); }
-      else { log('Cliquez "Se connecter" pour continuer.', 'muted'); }
-    })();
-  </script>
+<script
+  src="https://sdk.scdn.co/spotify-player.js"
+  async
+  onerror="document.getElementById('log').append('Échec du chargement du SDK Spotify.');">
+</script>
+
 </body>
 </html>
