@@ -228,7 +228,7 @@
     <p id="setMsg" class="m" aria-live="polite"></p>
 
     <details><summary>Journal de diagnostic</summary><div id="log" role="log">Prêt.</div></details>
-    <p class="ver">À vous le titre ! · v6</p>
+    <p class="ver">À vous le titre ! · v7</p>
   </div>
 </div>
 
@@ -383,12 +383,14 @@ async function loadPlaylists() {
   $("setMsg").textContent = "Chargement de tes listes…";
   try {
     if (!myId) { const me = await api("GET", "/me"); if (me.ok && me.data) myId = me.data.id || ""; }
-    let url = "/me/playlists?limit=50", out = [];
-    while (url && out.length < 300) {
+    let url = "/me/playlists?limit=50", out = [], total = 0;
+    while (url && out.length < 3000) {
       const r = await api("GET", url);
       if (!r.ok) throw new Error("HTTP " + r.status + (r.status === 403 || r.status === 401 ? " — reconnecte-toi pour accorder l'accès aux listes" : ""));
       out = out.concat((r.data.items || []).filter(p => p && p.id).map(p => ({ id: p.id, name: p.name || "Sans nom", owner: p.owner?.id || "", count: p.tracks?.total ?? p.items?.total ?? null })));
+      total = r.data.total || out.length;
       url = r.data.next;
+      $("setMsg").textContent = "Chargement de tes listes… " + out.length + " / " + total;
     }
     allPlaylists = out;
     $("setMsg").textContent = out.length + " liste(s) trouvée(s).";
