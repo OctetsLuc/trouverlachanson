@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#121c17">
-<title>Lecture Spotify | Luc</title>
+<title>Devine la chanson | Luc</title>
 <style>
   :root {
     font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -16,10 +16,12 @@
   * { box-sizing: border-box; }
   body { margin: 0; background: #f5f8f5; color: #17231b; }
   main { max-width: 760px; margin: auto; padding: 16px; padding-bottom: calc(30px + env(safe-area-inset-bottom)); }
-  h1 { font-size: clamp(1.5rem, 5vw, 2.2rem); }
+  h1 { font-size: clamp(1.5rem, 5vw, 2.2rem); margin: 8px 0; }
   h2 { font-size: 1.1rem; margin: 0 0 8px; }
   .card { background: white; border: 1px solid #d7e2d9; border-radius: 16px; padding: 18px; margin: 14px 0; }
   .row { display: flex; flex-wrap: wrap; gap: 9px; margin: 12px 0; align-items: center; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .grid4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
   button, .btn {
     border: 1px solid #cad8cf; background: #eef3ef; color: #17231b;
     border-radius: 10px; padding: 11px 14px; min-height: 44px;
@@ -27,89 +29,177 @@
     display: inline-flex; align-items: center; justify-content: center;
   }
   button.primary { background: var(--green); color: white; border-color: var(--green); }
+  button.danger { background: var(--err); color: white; border-color: var(--err); }
+  button.used { outline: 3px solid #f0b400; }
   button:disabled { opacity: .45; cursor: not-allowed; }
-  button:focus-visible, input:focus-visible, select:focus-visible, .btn:focus-visible {
+  button:focus-visible, input:focus-visible, select:focus-visible, .btn:focus-visible, summary:focus-visible {
     outline: 3px solid #1464d2; outline-offset: 2px;
   }
   input, select {
-    display: block; width: 100%; padding: 13px; min-height: 46px;
+    display: block; width: 100%; padding: 12px; min-height: 46px;
     border: 1px solid #9cb1a2; border-radius: 10px; font: inherit; background: white; color: #17231b;
   }
-  label { display: block; margin: 16px 0 6px; font-weight: 600; }
+  label { display: block; margin: 12px 0 6px; font-weight: 600; }
   .muted { color: var(--muted); line-height: 1.5; font-size: .95rem; }
   .ok { color: var(--green); }
   .err { color: var(--err); }
   .warn { color: var(--warn); }
+  .big { font-size: 1.3rem; font-weight: 700; }
+  summary { cursor: pointer; font-weight: 700; font-size: 1.05rem; min-height: 32px; }
+  .clips button { flex-direction: column; font-weight: 700; }
+  .clips small { font-weight: 400; font-size: .8rem; }
   #log {
-    white-space: pre-wrap; overflow-wrap: anywhere; max-height: 280px; overflow-y: auto;
-    background: #f7faf8; padding: 12px; border-radius: 10px; min-height: 60px; font-size: .9rem;
+    white-space: pre-wrap; overflow-wrap: anywhere; max-height: 220px; overflow-y: auto;
+    background: #f7faf8; padding: 12px; border-radius: 10px; min-height: 50px; font-size: .88rem;
   }
-  #log div { margin: 5px 0; }
-  #device { overflow-wrap: anywhere; }
+  #log div { margin: 4px 0; }
+  #device { overflow-wrap: anywhere; font-size: .85rem; }
+  .scores { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
+  .team { background: #edf5ef; border-radius: 12px; padding: 12px; border: 2px solid transparent; }
+  .team.sel { border-color: var(--green); }
+  .team .pts { font-size: 1.6rem; font-weight: 800; }
+  .song-item { display: flex; gap: 8px; align-items: center; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid #e3ebe5; }
+  .song-item span { overflow-wrap: anywhere; }
+  .song-item button { min-height: 36px; padding: 6px 10px; }
+  #answer { min-height: 1.6em; }
   [hidden] { display: none !important; }
   @media (max-width: 480px) {
-    main { padding: 12px; }
+    main { padding: 10px; }
     .card { padding: 14px; }
+    .grid2 { grid-template-columns: 1fr; }
+    .grid4 { grid-template-columns: 1fr 1fr; }
     .row button, .row .btn { flex: 1 1 42%; }
   }
 </style>
 </head>
 <body>
 <main>
-  <h1>🎵 Se brancher à Spotify et jouer une chanson</h1>
-  <p class="muted">Compte Spotify Premium requis pour la lecture.</p>
+  <h1>🎵 Devine la chanson</h1>
+  <p class="muted">Jeu musical en équipes avec Spotify Premium.</p>
 
+  <!-- 1. CONNEXION ET APPAREIL -->
   <section class="card">
-    <h2>1. Connexion</h2>
+    <h2>1. Spotify</h2>
     <div class="row">
       <button id="login" class="primary" type="button">Se connecter à Spotify</button>
       <button id="logout" type="button" hidden>Se déconnecter</button>
       <span id="status">Non connecté</span>
     </div>
-  </section>
 
-  <section class="card">
-    <h2>2. Appareil de lecture</h2>
-    <p class="muted">
-      <strong>Sur iPhone :</strong> ouvre l'application Spotify, fais jouer une chanson quelques secondes,
-      reviens ici et touche <strong>Actualiser</strong>. Choisis ensuite ton iPhone dans la liste.<br>
-      <strong>Sur Windows :</strong> choisis « Ce navigateur ».
-    </p>
-
-    <label for="deviceSelect">Appareil Spotify</label>
+    <label for="deviceSelect">Appareil de lecture</label>
     <select id="deviceSelect" disabled>
       <option value="">Connecte-toi d'abord</option>
     </select>
-
     <div class="row">
       <button id="refreshDevices" type="button" disabled>Actualiser 🔄</button>
       <button id="transfer" type="button" disabled>Transférer ici ↪</button>
+      <button id="activate" type="button" disabled>Activer l'audio 🔊</button>
       <a class="btn" href="https://open.spotify.com/" target="_blank" rel="noopener noreferrer">Ouvrir Spotify ↗</a>
     </div>
-
+    <p class="muted">
+      <strong>iPhone :</strong> ouvre l'app Spotify, fais jouer une chanson quelques secondes, reviens et touche Actualiser, puis choisis ton iPhone.
+      <strong>Windows :</strong> choisis « Ce navigateur ».
+    </p>
     <p id="device" class="muted">Lecteur du navigateur : en attente…</p>
   </section>
 
+  <!-- 2. ÉQUIPES -->
   <section class="card">
-    <h2>3. Chanson</h2>
-    <label for="track">Lien ou URI Spotify</label>
-    <input id="track" type="text" inputmode="url" autocomplete="off" spellcheck="false"
-      placeholder="https://open.spotify.com/track/...">
-
+    <h2>2. Équipes</h2>
+    <label for="teamNames">Noms des équipes (séparés par des virgules, 8 maximum)</label>
+    <input id="teamNames" type="text" value="Équipe A, Équipe B">
     <div class="row">
-      <button id="activate" type="button" disabled>Activer l'audio 🔊</button>
-      <button id="play" class="primary" type="button" disabled>Jouer ▶</button>
-      <button id="pause" type="button" disabled>Pause ⏸</button>
-      <button id="resume" type="button" disabled>Reprendre ▶</button>
+      <button id="setTeams" type="button">Créer les équipes</button>
+      <button id="resetScores" type="button">Remettre les scores à zéro</button>
     </div>
+    <div id="scores" class="scores" aria-live="polite"></div>
   </section>
 
+  <!-- 3. CATALOGUE -->
   <section class="card">
-    <strong>Journal de diagnostic</strong>
-    <div id="log" role="log" aria-live="polite">Prêt.</div>
+    <details id="catalogBox">
+      <summary>3. Catalogue de chansons (<span id="songCount">0</span>)</summary>
+      <p class="muted">Fermé pendant la partie pour ne pas dévoiler les réponses.</p>
+
+      <label for="newLink">Lien Spotify de la chanson</label>
+      <input id="newLink" type="text" inputmode="url" autocomplete="off" spellcheck="false"
+        placeholder="https://open.spotify.com/track/...">
+      <div class="row">
+        <button id="fetchInfo" type="button" disabled>Remplir depuis Spotify ✨</button>
+      </div>
+
+      <div class="grid2">
+        <div><label for="newTitle">Titre</label><input id="newTitle" type="text" autocomplete="off"></div>
+        <div><label for="newArtist">Artiste</label><input id="newArtist" type="text" autocomplete="off"></div>
+      </div>
+      <label for="newYear">Année (facultatif)</label>
+      <input id="newYear" type="number" min="1900" max="2100" inputmode="numeric">
+
+      <p class="muted">Début de chaque passage, en secondes ou en min:s (ex. 1:15).</p>
+      <div class="grid4">
+        <div><label for="s0">Extrait 1</label><input id="s0" type="text" value="0:10" inputmode="numeric"></div>
+        <div><label for="s1">Extrait 2</label><input id="s1" type="text" value="0:35" inputmode="numeric"></div>
+        <div><label for="s2">Extrait 3</label><input id="s2" type="text" value="0:55" inputmode="numeric"></div>
+        <div><label for="s3">Refrain</label><input id="s3" type="text" value="1:10" inputmode="numeric"></div>
+      </div>
+      <div class="row">
+        <button id="addSong" class="primary" type="button">Ajouter au catalogue</button>
+      </div>
+      <p id="catalogMsg" class="muted" aria-live="polite"></p>
+
+      <div id="songList"></div>
+
+      <div class="row">
+        <button id="exportBtn" type="button">Exporter le catalogue ⬇</button>
+        <label class="btn" for="importFile" style="margin:0;font-weight:400">Importer un catalogue ⬆</label>
+        <input id="importFile" type="file" accept=".json,application/json" hidden>
+      </div>
+    </details>
   </section>
 
-  <p class="muted">Cette page teste la connexion et la lecture Spotify. Elle n'est pas affiliée à Spotify.</p>
+  <!-- 4. PARTIE -->
+  <section class="card">
+    <h2>4. Partie</h2>
+    <div class="grid2">
+      <div><label for="songSelect">Chanson</label><select id="songSelect"></select></div>
+      <div><label for="teamSelect">Équipe qui répond</label><select id="teamSelect"></select></div>
+    </div>
+    <p id="roundInfo" class="muted">Ajoute des chansons au catalogue pour commencer.</p>
+
+    <div class="grid4 clips">
+      <button type="button" data-clip="0" disabled>▶ Extrait 1<small>5 s · 4 pts</small></button>
+      <button type="button" data-clip="1" disabled>▶ Extrait 2<small>7 s · 3 pts</small></button>
+      <button type="button" data-clip="2" disabled>▶ Extrait 3<small>7 s · 2 pts</small></button>
+      <button type="button" data-clip="3" disabled>▶ Refrain<small>10 s · 1 pt</small></button>
+    </div>
+    <div class="row">
+      <button id="stop" class="danger" type="button">■ Arrêter</button>
+      <button id="playFull" type="button" disabled>▶ Chanson complète</button>
+    </div>
+    <p id="playMsg" class="muted" aria-live="polite"></p>
+
+    <div class="grid2">
+      <div><label for="guessTitle">Réponse : titre</label><input id="guessTitle" type="text" autocomplete="off"></div>
+      <div><label for="guessArtist">Réponse : artiste</label><input id="guessArtist" type="text" autocomplete="off"></div>
+    </div>
+    <div class="row">
+      <button id="check" type="button">Vérifier</button>
+      <button id="award" class="primary" type="button">Accorder les points</button>
+      <button id="reveal" type="button">Révéler 👀</button>
+      <button id="next" type="button">Chanson suivante ➜</button>
+    </div>
+    <p id="answer" class="big" aria-live="polite"></p>
+  </section>
+
+  <!-- JOURNAL -->
+  <section class="card">
+    <details>
+      <summary>Journal de diagnostic</summary>
+      <div id="log" role="log" aria-live="polite">Prêt.</div>
+    </details>
+  </section>
+
+  <p class="muted">Usage personnel. Cette page n'est pas affiliée à Spotify.</p>
 </main>
 
 <script>
@@ -120,8 +210,6 @@ const CLIENT_ID = "1d3b46cc1be34f21a8922d6181460d45";
 const REDIRECT_URI = "https://octetsluc.github.io/trouverlachanson/";
 const TOKEN_URL = "https://accounts.spotify.com/api/token";
 const API = "https://api.spotify.com/v1";
-
-// Le Web Playback SDK exige streaming + user-read-email + user-read-private
 const SCOPES = [
   "streaming",
   "user-read-email",
@@ -129,24 +217,26 @@ const SCOPES = [
   "user-modify-playback-state",
   "user-read-playback-state"
 ];
+const DURATIONS = [5, 7, 7, 10];   // secondes par extrait
+const POINTS = [4, 3, 2, 1];       // points selon le dernier extrait entendu
+const STORE_KEY = "devine_chanson_v2";
 
 const $ = id => document.getElementById(id);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-
 const ua = navigator.userAgent || "";
-const isIOS = /iPad|iPhone|iPod/.test(ua) ||
-  (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+const isIOS = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 
 // ===== ÉTAT =====
-let accessToken = "";
-let refreshToken = "";
-let expiresAt = 0;
-let grantedScopes = "";
-let player = null;
-let browserDeviceId = "";
-let sdkReady = false;
-let refreshPending = null;
+let accessToken = "", refreshToken = "", expiresAt = 0, grantedScopes = "";
+let player = null, browserDeviceId = "", sdkReady = false, refreshPending = null;
 let devices = [];
+
+let songs = [];     // {uri, title, artist, year, starts:[s,s,s,s]}
+let teams = [];     // {name, points}
+let current = 0;    // index de la chanson en cours
+let usedClip = -1;  // dernier extrait joué (0-3)
+let awarded = false;
+let stopTimer = null;
 
 // ===== JOURNAL =====
 function log(text, level = "") {
@@ -157,37 +247,165 @@ function log(text, level = "") {
   $("log").scrollTop = $("log").scrollHeight;
   console.log(text);
 }
+function say(id, text, level = "muted") {
+  $(id).textContent = text;
+  $(id).className = id === "answer" ? "big " + level : level;
+}
+
+// ===== SAUVEGARDE DU JEU =====
+function saveGame() {
+  try {
+    localStorage.setItem(STORE_KEY, JSON.stringify({ songs, teams, current }));
+  } catch {
+    log("Sauvegarde locale impossible.", "warn");
+  }
+}
+function loadGame() {
+  try {
+    const d = JSON.parse(localStorage.getItem(STORE_KEY) || "null");
+    if (d) {
+      songs = Array.isArray(d.songs) ? d.songs.filter(validSong) : [];
+      teams = Array.isArray(d.teams) ? d.teams.filter(t => t && typeof t.name === "string")
+        .map(t => ({ name: t.name.slice(0, 40), points: Number(t.points) || 0 })) : [];
+      current = Math.min(Math.max(0, Number(d.current) || 0), Math.max(0, songs.length - 1));
+    }
+  } catch {
+    localStorage.removeItem(STORE_KEY);
+  }
+}
+function validSong(s) {
+  return s && typeof s.uri === "string" && /^spotify:track:[A-Za-z0-9]{22}$/.test(s.uri) &&
+    typeof s.title === "string" && typeof s.artist === "string" &&
+    Array.isArray(s.starts) && s.starts.length === 4 &&
+    s.starts.every(n => Number.isFinite(n) && n >= 0 && n <= 3600);
+}
 
 // ===== INTERFACE =====
-function selectedDevice() {
-  return $("deviceSelect").value || "";
-}
+function selectedDevice() { return $("deviceSelect").value || ""; }
 
 function updateUI() {
   const connected = !!accessToken;
   const target = connected && !!selectedDevice();
+  const hasSong = songs.length > 0;
 
   $("status").textContent = connected ? "Connecté" : "Non connecté";
   $("status").className = connected ? "ok" : "";
   $("login").hidden = connected;
   $("logout").hidden = !connected;
-
   $("deviceSelect").disabled = !connected;
   $("refreshDevices").disabled = !connected;
   $("transfer").disabled = !target;
   $("activate").disabled = !player;
-  $("play").disabled = !target;
-  $("pause").disabled = !target;
-  $("resume").disabled = !target;
+  $("fetchInfo").disabled = !connected;
+  $("playFull").disabled = !(target && hasSong);
+
+  document.querySelectorAll("[data-clip]").forEach(b => {
+    const i = Number(b.dataset.clip);
+    b.disabled = !(target && hasSong);
+    b.classList.toggle("used", i <= usedClip);
+  });
+}
+
+function renderTeams() {
+  const chosen = $("teamSelect").value;
+  $("teamSelect").replaceChildren(...teams.map((t, i) => new Option(t.name, String(i))));
+  if (chosen && teams[Number(chosen)]) $("teamSelect").value = chosen;
+
+  const sorted = teams.map((t, i) => ({ ...t, i })).sort((a, b) => b.points - a.points);
+  $("scores").replaceChildren(...sorted.map((t, rank) => {
+    const d = document.createElement("div");
+    d.className = "team" + (String(t.i) === $("teamSelect").value ? " sel" : "");
+    const n = document.createElement("div");
+    n.textContent = (rank === 0 && t.points > 0 ? "🏆 " : "") + t.name;
+    const p = document.createElement("div");
+    p.className = "pts";
+    p.textContent = t.points + " pts";
+    d.append(n, p);
+    return d;
+  }));
+}
+
+function renderSongs() {
+  $("songCount").textContent = String(songs.length);
+  $("songSelect").replaceChildren(...songs.map((s, i) => new Option("Chanson " + (i + 1), String(i))));
+  if (songs.length) $("songSelect").value = String(current);
+
+  $("songList").replaceChildren(...songs.map((s, i) => {
+    const row = document.createElement("div");
+    row.className = "song-item";
+    const label = document.createElement("span");
+    label.textContent = (i + 1) + ". " + s.title + " — " + s.artist + (s.year ? " (" + s.year + ")" : "");
+    const del = document.createElement("button");
+    del.type = "button";
+    del.textContent = "Retirer";
+    del.addEventListener("click", () => {
+      songs.splice(i, 1);
+      current = Math.min(current, Math.max(0, songs.length - 1));
+      saveGame();
+      renderSongs();
+      resetRound();
+    });
+    row.append(label, del);
+    return row;
+  }));
+  updateUI();
+}
+
+function resetRound() {
+  stopPlayback(false);
+  usedClip = -1;
+  awarded = false;
+  $("guessTitle").value = "";
+  $("guessArtist").value = "";
+  say("answer", "");
+  say("playMsg", "");
+  say("roundInfo", songs.length
+    ? "Chanson " + (current + 1) + " sur " + songs.length + " · réponse masquée"
+    : "Ajoute des chansons au catalogue pour commencer.");
+  updateUI();
+}
+
+// ===== OUTILS =====
+function parseTime(text) {
+  const t = String(text || "").trim().replace(",", ".");
+  if (!t) return NaN;
+  if (t.includes(":")) {
+    const [m, s] = t.split(":");
+    if (!/^\d+$/.test(m) || !/^\d+(\.\d+)?$/.test(s) || Number(s) >= 60) return NaN;
+    return Number(m) * 60 + Number(s);
+  }
+  return /^\d+(\.\d+)?$/.test(t) ? Number(t) : NaN;
+}
+function fmt(sec) {
+  sec = Math.round(sec);
+  return Math.floor(sec / 60) + ":" + String(sec % 60).padStart(2, "0");
+}
+function normalize(s) {
+  return String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/\(.*?\)|\[.*?\]/g, "")
+    .replace(/\s-\s.*$/, "")
+    .replace(/^(the|le|la|les|l')\s*/, "")
+    .replace(/[^a-z0-9]/g, "");
+}
+function trackId(input) {
+  const text = (input || "").trim();
+  let m = /^spotify:track:([A-Za-z0-9]{22})$/.exec(text);
+  if (m) return m[1];
+  try {
+    const u = new URL(text);
+    if (u.protocol !== "https:" || u.hostname !== "open.spotify.com") return "";
+    const parts = u.pathname.split("/").filter(Boolean);
+    if (parts[0]?.startsWith("intl-")) parts.shift();
+    if (parts.length === 2 && parts[0] === "track" && /^[A-Za-z0-9]{22}$/.test(parts[1])) return parts[1];
+  } catch {}
+  return "";
 }
 
 // ===== JETONS =====
 function saveTokens() {
-  sessionStorage.setItem("spotify_tokens", JSON.stringify({
-    accessToken, refreshToken, expiresAt, grantedScopes
-  }));
+  sessionStorage.setItem("spotify_tokens", JSON.stringify({ accessToken, refreshToken, expiresAt, grantedScopes }));
 }
-
 function restoreTokens() {
   try {
     const t = JSON.parse(sessionStorage.getItem("spotify_tokens") || "null");
@@ -201,131 +419,90 @@ function restoreTokens() {
     sessionStorage.removeItem("spotify_tokens");
   }
 }
-
 function missingScopes() {
-  const granted = grantedScopes.split(" ");
-  return SCOPES.filter(s => !granted.includes(s));
+  const g = grantedScopes.split(" ");
+  return SCOPES.filter(s => !g.includes(s));
 }
 
 // ===== PKCE =====
-function randomString(length) {
+function randomString(n) {
   const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~";
-  const bytes = crypto.getRandomValues(new Uint8Array(length));
-  return Array.from(bytes, b => chars[b % chars.length]).join("");
+  return Array.from(crypto.getRandomValues(new Uint8Array(n)), b => chars[b % chars.length]).join("");
 }
-
 function base64url(buffer) {
-  return btoa(String.fromCharCode(...new Uint8Array(buffer)))
-    .replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
+  return btoa(String.fromCharCode(...new Uint8Array(buffer))).replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
 }
-
 async function login() {
   try {
     const verifier = randomString(64);
     const state = randomString(32);
     const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier));
-
     sessionStorage.setItem("pkce_verifier", verifier);
     sessionStorage.setItem("pkce_state", state);
-
     const params = new URLSearchParams({
-      client_id: CLIENT_ID,
-      response_type: "code",
-      redirect_uri: REDIRECT_URI,
-      code_challenge_method: "S256",
-      code_challenge: base64url(hash),
-      state,
-      scope: SCOPES.join(" "),
-      show_dialog: "true"
+      client_id: CLIENT_ID, response_type: "code", redirect_uri: REDIRECT_URI,
+      code_challenge_method: "S256", code_challenge: base64url(hash),
+      state, scope: SCOPES.join(" "), show_dialog: "true"
     });
-
     location.assign("https://accounts.spotify.com/authorize?" + params);
   } catch (e) {
     log("Connexion impossible : " + e.message, "err");
   }
 }
-
 async function tokenRequest(params) {
-  const response = await fetch(TOKEN_URL, {
+  const r = await fetch(TOKEN_URL, {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams(params)
   });
-  if (!response.ok) {
-    throw new Error("OAuth HTTP " + response.status + " : " + (await response.text()).slice(0, 300));
-  }
-  return response.json();
+  if (!r.ok) throw new Error("OAuth HTTP " + r.status + " : " + (await r.text()).slice(0, 300));
+  return r.json();
 }
-
-function acceptTokens(data) {
-  accessToken = data.access_token;
-  refreshToken = data.refresh_token || refreshToken;
-  expiresAt = Date.now() + (Number(data.expires_in) || 3600) * 1000;
-  if (data.scope) grantedScopes = data.scope;
+function acceptTokens(d) {
+  accessToken = d.access_token;
+  refreshToken = d.refresh_token || refreshToken;
+  expiresAt = Date.now() + (Number(d.expires_in) || 3600) * 1000;
+  if (d.scope) grantedScopes = d.scope;
   saveTokens();
   updateUI();
 }
-
 async function exchangeCode(code) {
   const verifier = sessionStorage.getItem("pkce_verifier");
   if (!verifier) throw new Error("Vérificateur PKCE introuvable.");
-
-  const data = await tokenRequest({
-    client_id: CLIENT_ID,
-    grant_type: "authorization_code",
-    code,
-    redirect_uri: REDIRECT_URI,
-    code_verifier: verifier
-  });
-
-  acceptTokens(data);
+  acceptTokens(await tokenRequest({
+    client_id: CLIENT_ID, grant_type: "authorization_code", code,
+    redirect_uri: REDIRECT_URI, code_verifier: verifier
+  }));
   sessionStorage.removeItem("pkce_verifier");
   sessionStorage.removeItem("pkce_state");
   log("Authentification réussie.", "ok");
 }
-
 async function validToken() {
   if (accessToken && Date.now() < expiresAt - 60000) return accessToken;
   if (!refreshToken) throw new Error("Session expirée. Reconnecte-toi.");
-
   if (!refreshPending) {
     refreshPending = (async () => {
-      const data = await tokenRequest({
-        client_id: CLIENT_ID,
-        grant_type: "refresh_token",
-        refresh_token: refreshToken
-      });
-      acceptTokens(data);
+      acceptTokens(await tokenRequest({ client_id: CLIENT_ID, grant_type: "refresh_token", refresh_token: refreshToken }));
       return accessToken;
     })().finally(() => { refreshPending = null; });
   }
   return refreshPending;
 }
-
 function logout() {
-  accessToken = "";
-  refreshToken = "";
-  expiresAt = 0;
-  grantedScopes = "";
-  browserDeviceId = "";
-  devices = [];
-
+  stopPlayback(false);
+  accessToken = ""; refreshToken = ""; expiresAt = 0; grantedScopes = "";
+  browserDeviceId = ""; devices = [];
   sessionStorage.removeItem("spotify_tokens");
   sessionStorage.removeItem("pkce_verifier");
   sessionStorage.removeItem("pkce_state");
-
-  if (player) {
-    player.disconnect();
-    player = null;
-  }
-
+  if (player) { player.disconnect(); player = null; }
   $("deviceSelect").replaceChildren(new Option("Connecte-toi d'abord", ""));
   $("device").textContent = "Lecteur du navigateur : en attente…";
   updateUI();
   log("Session locale effacée.");
 }
 
-// ===== APPELS API =====
+// ===== API SPOTIFY =====
 async function api(method, path, body) {
   const token = await validToken();
   const options = { method, headers: { Authorization: "Bearer " + token } };
@@ -333,11 +510,11 @@ async function api(method, path, body) {
     options.headers["Content-Type"] = "application/json";
     options.body = JSON.stringify(body);
   }
-  const response = await fetch(API + path, options);
-  const text = await response.text();
+  const r = await fetch(API + path, options);
+  const text = await r.text();
   let data = null;
   try { data = text ? JSON.parse(text) : null; } catch { data = text; }
-  return { status: response.status, ok: response.ok, data, text };
+  return { status: r.status, ok: r.ok, data, text };
 }
 
 // ===== APPAREILS =====
@@ -348,35 +525,23 @@ async function refreshDevices(silent = false) {
       log("Liste des appareils : HTTP " + r.status + " " + r.text.slice(0, 200), "err");
       return;
     }
-
     devices = (r.data && r.data.devices) || [];
-
-    // Ajouter le lecteur du navigateur même s'il n'est pas encore listé
     if (browserDeviceId && !devices.some(d => d.id === browserDeviceId)) {
       devices.push({ id: browserDeviceId, name: "Ce navigateur", type: "Computer", is_active: false });
     }
-
     const previous = selectedDevice() || localStorage.getItem("spotify_device") || "";
     const select = $("deviceSelect");
     select.replaceChildren();
-
-    if (!devices.length) {
-      select.append(new Option("Aucun appareil trouvé — ouvre l'app Spotify", ""));
-    }
-
+    if (!devices.length) select.append(new Option("Aucun appareil trouvé — ouvre l'app Spotify", ""));
     for (const d of devices) {
       if (!d.id) continue;
-      const label = (d.id === browserDeviceId ? "Ce navigateur" : d.name) +
-        " (" + d.type + ")" + (d.is_active ? " ✓ actif" : "");
+      const label = (d.id === browserDeviceId ? "Ce navigateur" : d.name) + " (" + d.type + ")" + (d.is_active ? " ✓ actif" : "");
       select.append(new Option(label, d.id));
     }
-
-    // Choix par défaut : appareil mémorisé, sinon iPhone sur iOS, sinon le navigateur
     let choice = devices.find(d => d.id === previous);
     if (!choice && isIOS) choice = devices.find(d => d.type === "Smartphone");
     if (!choice) choice = devices.find(d => d.is_active) || devices.find(d => d.id === browserDeviceId) || devices[0];
     if (choice) select.value = choice.id;
-
     if (!silent) log(devices.length + " appareil(s) Spotify trouvé(s).", "ok");
     if (isIOS && !devices.some(d => d.type === "Smartphone")) {
       log("iPhone non détecté : ouvre l'app Spotify, fais jouer une chanson, puis touche Actualiser.", "warn");
@@ -386,10 +551,9 @@ async function refreshDevices(silent = false) {
   }
   updateUI();
 }
-
-async function transferTo(id, play = false) {
-  const r = await api("PUT", "/me/player", { device_ids: [id], play });
-  if (r.status === 204 || r.status === 202 || r.status === 200) {
+async function transferTo(id) {
+  const r = await api("PUT", "/me/player", { device_ids: [id], play: false });
+  if ([200, 202, 204].includes(r.status)) {
     log("Lecture transférée vers l'appareil choisi.", "ok");
     return true;
   }
@@ -397,185 +561,284 @@ async function transferTo(id, play = false) {
   return false;
 }
 
-async function transferSelected() {
-  const id = selectedDevice();
-  if (!id) return;
-  try {
-    await transferTo(id, false);
-    await refreshDevices(true);
-  } catch (e) {
-    log("Transfert impossible : " + e.message, "err");
-  }
-}
-
 // ===== LECTEUR NAVIGATEUR (SDK) =====
 function setupPlayer() {
   if (!accessToken || player || !sdkReady || !window.Spotify?.Player) return;
-
   player = new Spotify.Player({
     name: "Devine la chanson (" + (isIOS ? "iPhone Safari" : "navigateur") + ")",
-    getOAuthToken: callback => {
-      validToken().then(callback).catch(e => {
-        log("Jeton indisponible : " + e.message, "err");
-        callback("");
-      });
+    getOAuthToken: cb => {
+      validToken().then(cb).catch(e => { log("Jeton indisponible : " + e.message, "err"); cb(""); });
     },
-    volume: 0.6
+    volume: 0.7
   });
-
   player.addListener("ready", ({ device_id }) => {
     browserDeviceId = device_id;
     $("device").textContent = "Lecteur du navigateur : " + device_id;
     log("Lecteur du navigateur prêt.", "ok");
     refreshDevices(true);
   });
-
   player.addListener("not_ready", ({ device_id }) => {
     if (browserDeviceId === device_id) browserDeviceId = "";
     log("Lecteur du navigateur indisponible.", "warn");
     refreshDevices(true);
   });
-
-  for (const event of ["initialization_error", "authentication_error", "account_error", "playback_error"]) {
-    player.addListener(event, ({ message }) => log(event + " : " + message, "err"));
+  for (const ev of ["initialization_error", "authentication_error", "account_error", "playback_error"]) {
+    player.addListener(ev, ({ message }) => log(ev + " : " + message, "err"));
   }
-
-  player.connect().then(success => {
-    if (!success) {
-      log("Connexion du lecteur navigateur refusée.", "err");
-      player = null;
-    }
+  player.connect().then(ok => {
+    if (!ok) { log("Connexion du lecteur navigateur refusée.", "err"); player = null; }
     updateUI();
-  }).catch(e => {
-    log("Erreur du lecteur : " + e.message, "err");
-    player = null;
-    updateUI();
-  });
-
+  }).catch(e => { log("Erreur du lecteur : " + e.message, "err"); player = null; updateUI(); });
   updateUI();
 }
+window.onSpotifyWebPlaybackSDKReady = () => { sdkReady = true; setupPlayer(); };
 
-window.onSpotifyWebPlaybackSDKReady = () => {
-  sdkReady = true;
-  setupPlayer();
-};
-
-// ===== LIENS SPOTIFY =====
-function parseURI(input) {
-  const text = (input || "").trim();
-  let type, id;
-
-  const match = /^spotify:(track|album|playlist):([A-Za-z0-9]{22})$/.exec(text);
-  if (match) {
-    type = match[1];
-    id = match[2];
-  } else {
-    try {
-      const url = new URL(text);
-      if (url.protocol !== "https:" || url.hostname !== "open.spotify.com") return null;
-      const parts = url.pathname.split("/").filter(Boolean);
-      if (parts[0]?.startsWith("intl-")) parts.shift();
-      if (parts.length !== 2) return null;
-      [type, id] = parts;
-    } catch {
-      return null;
-    }
-  }
-
-  if (!["track", "album", "playlist"].includes(type) || !/^[A-Za-z0-9]{22}$/.test(id || "")) return null;
-  return { type, uri: `spotify:${type}:${id}` };
-}
-
-// ===== COMMANDES =====
 async function activateAudio() {
   if (!player) return;
-  try {
-    await player.activateElement();
-    log("Audio activé.", "ok");
-  } catch (e) {
-    log("Activation audio : " + e.message, "err");
-  }
+  try { await player.activateElement(); log("Audio activé.", "ok"); }
+  catch (e) { log("Activation audio : " + e.message, "err"); }
 }
 
+// ===== LECTURE =====
 async function command(action, body) {
   const id = selectedDevice();
-  if (!id) {
-    log("Choisis d'abord un appareil.", "warn");
-    return { status: 0 };
-  }
-  const r = await api("PUT", "/me/player/" + action + "?device_id=" + encodeURIComponent(id), body);
-  return r;
+  if (!id) { log("Choisis d'abord un appareil.", "warn"); return { status: 0 }; }
+  return api("PUT", "/me/player/" + action + "?device_id=" + encodeURIComponent(id), body);
 }
 
-async function playInput() {
-  const item = parseURI($("track").value);
-  if (!item) {
-    log("Lien ou URI Spotify invalide.", "err");
+async function playBody(body) {
+  if (player && selectedDevice() === browserDeviceId) await activateAudio();
+  let r = await command("play", body);
+  if (r.status === 404) {
+    log("Appareil non reconnu. Transfert en cours…", "warn");
+    if (await transferTo(selectedDevice())) {
+      await sleep(1200);
+      r = await command("play", body);
+    }
+  }
+  if (r.status === 204 || r.status === 202) return true;
+  if (r.status === 404) {
+    say("playMsg", "Appareil introuvable. Ouvre l'app Spotify, puis touche Actualiser.", "err");
+    await refreshDevices(true);
+  } else if (r.status) {
+    log("Spotify HTTP " + r.status + " : " + (r.text || "").slice(0, 400), "err");
+    say("playMsg", "Lecture refusée par Spotify (HTTP " + r.status + "). Voir le journal.", "err");
+  }
+  return false;
+}
+
+async function stopPlayback(sendPause = true) {
+  clearTimeout(stopTimer);
+  stopTimer = null;
+  if (sendPause && accessToken && selectedDevice()) {
+    try { await command("pause"); } catch {}
+  }
+}
+
+async function playClip(i) {
+  const s = songs[current];
+  if (!s) return;
+  await stopPlayback(false);
+  const ok = await playBody({ uris: [s.uri], position_ms: Math.round(s.starts[i] * 1000) });
+  if (!ok) return;
+  usedClip = Math.max(usedClip, i);
+  updateUI();
+  say("playMsg", "🎧 " + (i === 3 ? "Refrain" : "Extrait " + (i + 1)) + " · " + DURATIONS[i] +
+    " s · la bonne réponse vaut maintenant " + POINTS[usedClip] + " pt" + (POINTS[usedClip] > 1 ? "s" : ""), "ok");
+  stopTimer = setTimeout(() => {
+    stopPlayback(true);
+    say("playMsg", "⏸ Fin de l'extrait. À vous de répondre !", "muted");
+  }, DURATIONS[i] * 1000);
+}
+
+async function playFull() {
+  const s = songs[current];
+  if (!s) return;
+  await stopPlayback(false);
+  if (await playBody({ uris: [s.uri], position_ms: 0 })) say("playMsg", "▶ Chanson complète en lecture.", "ok");
+}
+
+// ===== CATALOGUE =====
+async function fetchInfo() {
+  const id = trackId($("newLink").value);
+  if (!id) { say("catalogMsg", "Colle d'abord un lien de chanson Spotify valide.", "err"); return; }
+  try {
+    const r = await api("GET", "/tracks/" + id);
+    if (!r.ok || !r.data) {
+      say("catalogMsg", "Infos introuvables (HTTP " + r.status + "). Saisis-les à la main.", "warn");
+      return;
+    }
+    $("newTitle").value = r.data.name || "";
+    $("newArtist").value = (r.data.artists || []).map(a => a.name).join(", ");
+    const y = parseInt((r.data.album && r.data.album.release_date) || "", 10);
+    $("newYear").value = Number.isFinite(y) ? String(y) : "";
+    say("catalogMsg", "Infos remplies depuis Spotify. Ajuste les passages, puis ajoute.", "ok");
+  } catch (e) {
+    say("catalogMsg", "Erreur : " + e.message, "err");
+  }
+}
+
+function addSong() {
+  const id = trackId($("newLink").value);
+  const title = $("newTitle").value.trim();
+  const artist = $("newArtist").value.trim();
+  const yearText = $("newYear").value.trim();
+  const year = yearText ? Number(yearText) : null;
+  const starts = [0, 1, 2, 3].map(i => parseTime($("s" + i).value));
+
+  if (!id) return say("catalogMsg", "Lien de chanson Spotify invalide (il doit contenir /track/).", "err");
+  if (!title || !artist || title.length > 200 || artist.length > 200) return say("catalogMsg", "Titre et artiste requis.", "err");
+  if (year !== null && (!Number.isInteger(year) || year < 1900 || year > 2100)) return say("catalogMsg", "Année invalide.", "err");
+  if (starts.some(n => !Number.isFinite(n) || n < 0 || n > 3600)) return say("catalogMsg", "Un début de passage est invalide (ex. 45 ou 1:15).", "err");
+  if (songs.some(s => s.uri === "spotify:track:" + id)) return say("catalogMsg", "Cette chanson est déjà au catalogue.", "warn");
+  if (songs.length >= 500) return say("catalogMsg", "Catalogue plein (500 chansons).", "warn");
+
+  songs.push({ uri: "spotify:track:" + id, title, artist, year, starts });
+  saveGame();
+  renderSongs();
+  if (songs.length === 1) { current = 0; resetRound(); }
+  say("catalogMsg", "✅ Ajoutée : " + title + " — " + artist + " (passages " + starts.map(fmt).join(", ") + ")", "ok");
+  ["newLink", "newTitle", "newArtist", "newYear"].forEach(k => { $(k).value = ""; });
+}
+
+function exportCatalog() {
+  const blob = new Blob([JSON.stringify(songs, null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "catalogue_devine_la_chanson.json";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 3000);
+}
+
+async function importCatalog() {
+  const f = $("importFile").files[0];
+  if (!f) return;
+  try {
+    const data = JSON.parse(await f.text());
+    if (!Array.isArray(data)) throw new Error("format attendu : liste de chansons");
+    const valid = data.filter(validSong).slice(0, 500).map(s => ({
+      uri: s.uri, title: s.title.slice(0, 200), artist: s.artist.slice(0, 200),
+      year: Number.isInteger(s.year) ? s.year : null, starts: s.starts.map(Number)
+    }));
+    if (!valid.length) throw new Error("aucune chanson valide");
+    songs = valid;
+    current = 0;
+    saveGame();
+    renderSongs();
+    resetRound();
+    say("catalogMsg", "✅ " + valid.length + " chanson(s) importée(s)" + (valid.length < data.length ? " (" + (data.length - valid.length) + " ignorée(s))" : "") + ".", "ok");
+  } catch (e) {
+    say("catalogMsg", "Importation impossible : " + e.message, "err");
+  } finally {
+    $("importFile").value = "";
+  }
+}
+
+// ===== ÉQUIPES ET POINTAGE =====
+function setTeams() {
+  const names = $("teamNames").value.split(",").map(x => x.trim().slice(0, 40)).filter(Boolean);
+  if (!names.length || names.length > 8 || new Set(names.map(normalize)).size !== names.length) {
+    say("answer", "Entre de 1 à 8 noms d'équipes différents.", "err");
     return;
   }
-
-  const body = item.type === "track" ? { uris: [item.uri] } : { context_uri: item.uri };
-
-  try {
-    if (player && selectedDevice() === browserDeviceId) await activateAudio();
-
-    let r = await command("play", body);
-
-    // Appareil non reconnu : transférer la lecture puis réessayer une fois
-    if (r.status === 404) {
-      log("Appareil non reconnu par Spotify. Transfert en cours…", "warn");
-      if (await transferTo(selectedDevice(), false)) {
-        await sleep(1200);
-        r = await command("play", body);
-      }
-    }
-
-    if (r.status === 204 || r.status === 202) {
-      log("Lecture lancée 🎵", "ok");
-    } else if (r.status === 404) {
-      log("Toujours introuvable. Sur iPhone : ouvre l'app Spotify, fais jouer une chanson, reviens, touche Actualiser et choisis ton iPhone.", "err");
-      await refreshDevices(true);
-    } else if (r.status) {
-      log("Spotify HTTP " + r.status + " : " + (r.text || "").slice(0, 400), "err");
-    }
-  } catch (e) {
-    log("Lecture impossible : " + e.message, "err");
-  }
+  teams = names.map(name => ({ name, points: 0 }));
+  saveGame();
+  renderTeams();
+  say("answer", "Équipes prêtes 🎉", "ok");
 }
 
-async function simpleCommand(action, okText) {
-  try {
-    const r = await command(action);
-    if (r.status === 204 || r.status === 202) log(okText, "ok");
-    else if (r.status) log(action + " : HTTP " + r.status + " " + (r.text || "").slice(0, 300), "err");
-  } catch (e) {
-    log(action + " impossible : " + e.message, "err");
-  }
+function resetScores() {
+  if (!teams.length) return;
+  if (!confirm("Remettre tous les scores à zéro ?")) return;
+  teams.forEach(t => { t.points = 0; });
+  saveGame();
+  renderTeams();
+}
+
+function checkAnswer() {
+  const s = songs[current];
+  if (!s) return;
+  const t = normalize($("guessTitle").value);
+  const a = normalize($("guessArtist").value);
+  const titleOk = !!t && t === normalize(s.title);
+  const artistOk = !!a && (a === normalize(s.artist) || s.artist.split(",").some(x => normalize(x) === a));
+  say("answer", "Titre " + (titleOk ? "✅" : "❌") + " · Artiste " + (artistOk ? "✅" : "❌"), titleOk && artistOk ? "ok" : "warn");
+}
+
+function award() {
+  const t = teams[Number($("teamSelect").value)];
+  if (!songs[current]) return say("answer", "Aucune chanson en cours.", "warn");
+  if (!t) return say("answer", "Crée d'abord les équipes.", "warn");
+  if (awarded) return say("answer", "Points déjà accordés pour cette chanson.", "warn");
+  if (usedClip < 0) return say("answer", "Fais jouer au moins un extrait.", "warn");
+  const pts = POINTS[usedClip];
+  t.points += pts;
+  awarded = true;
+  saveGame();
+  renderTeams();
+  say("answer", "🎉 +" + pts + " pt" + (pts > 1 ? "s" : "") + " pour " + t.name, "ok");
+}
+
+function reveal() {
+  const s = songs[current];
+  if (s) say("answer", "🎵 " + s.title + " — " + s.artist + (s.year ? " (" + s.year + ")" : ""), "ok");
+}
+
+function nextSong() {
+  if (!songs.length) return;
+  stopPlayback(true);
+  current = (current + 1) % songs.length;
+  $("songSelect").value = String(current);
+  saveGame();
+  resetRound();
 }
 
 // ===== BOUTONS =====
 $("login").addEventListener("click", login);
 $("logout").addEventListener("click", logout);
 $("refreshDevices").addEventListener("click", () => refreshDevices(false));
-$("transfer").addEventListener("click", transferSelected);
-$("activate").addEventListener("click", activateAudio);
-$("play").addEventListener("click", playInput);
-$("pause").addEventListener("click", () => simpleCommand("pause", "Lecture en pause."));
-$("resume").addEventListener("click", () => simpleCommand("play", "Lecture reprise."));
-$("deviceSelect").addEventListener("change", () => {
-  localStorage.setItem("spotify_device", selectedDevice());
-  updateUI();
+$("transfer").addEventListener("click", async () => {
+  try { await transferTo(selectedDevice()); await refreshDevices(true); }
+  catch (e) { log("Transfert impossible : " + e.message, "err"); }
 });
+$("activate").addEventListener("click", activateAudio);
+$("deviceSelect").addEventListener("change", () => { localStorage.setItem("spotify_device", selectedDevice()); updateUI(); });
 
-// Rafraîchir la liste au retour sur la page (ex. après être passé par l'app Spotify)
+$("setTeams").addEventListener("click", setTeams);
+$("resetScores").addEventListener("click", resetScores);
+$("teamSelect").addEventListener("change", renderTeams);
+
+$("fetchInfo").addEventListener("click", fetchInfo);
+$("addSong").addEventListener("click", addSong);
+$("exportBtn").addEventListener("click", exportCatalog);
+$("importFile").addEventListener("change", importCatalog);
+
+$("songSelect").addEventListener("change", () => { current = Number($("songSelect").value) || 0; saveGame(); resetRound(); });
+document.querySelectorAll("[data-clip]").forEach(b => b.addEventListener("click", () => playClip(Number(b.dataset.clip)).catch(e => log("Lecture : " + e.message, "err"))));
+$("stop").addEventListener("click", () => { stopPlayback(true); say("playMsg", "■ Arrêté.", "muted"); });
+$("playFull").addEventListener("click", () => playFull().catch(e => log("Lecture : " + e.message, "err")));
+$("check").addEventListener("click", checkAnswer);
+$("award").addEventListener("click", award);
+$("reveal").addEventListener("click", reveal);
+$("next").addEventListener("click", nextSong);
+
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible" && accessToken) refreshDevices(true);
 });
 
 // ===== DÉMARRAGE =====
 (async function init() {
-  restoreTokens();
+  loadGame();
+  if (!teams.length) teams = [{ name: "Équipe A", points: 0 }, { name: "Équipe B", points: 0 }];
+  $("teamNames").value = teams.map(t => t.name).join(", ");
+  renderTeams();
+  renderSongs();
+  resetRound();
 
+  restoreTokens();
   const params = new URLSearchParams(location.search);
   const code = params.get("code");
   const error = params.get("error");
@@ -584,20 +847,15 @@ document.addEventListener("visibilitychange", () => {
     log("Autorisation refusée : " + error, "err");
     history.replaceState({}, "", REDIRECT_URI);
   }
-
   if (code) {
     const expected = sessionStorage.getItem("pkce_state");
     if (!expected || expected !== params.get("state")) {
       log("État OAuth invalide.", "err");
       history.replaceState({}, "", REDIRECT_URI);
     } else {
-      try {
-        await exchangeCode(code);
-      } catch (e) {
-        log("Échec OAuth : " + e.message, "err");
-      } finally {
-        history.replaceState({}, "", REDIRECT_URI);
-      }
+      try { await exchangeCode(code); }
+      catch (e) { log("Échec OAuth : " + e.message, "err"); }
+      finally { history.replaceState({}, "", REDIRECT_URI); }
     }
   }
 
@@ -605,9 +863,7 @@ document.addEventListener("visibilitychange", () => {
     try {
       await validToken();
       const missing = missingScopes();
-      if (missing.length) {
-        log("Autorisations manquantes (" + missing.join(", ") + "). Touche Se déconnecter, puis reconnecte-toi.", "warn");
-      }
+      if (missing.length) log("Autorisations manquantes (" + missing.join(", ") + "). Déconnecte-toi puis reconnecte-toi.", "warn");
       setupPlayer();
       await refreshDevices(true);
     } catch (e) {
@@ -617,7 +873,6 @@ document.addEventListener("visibilitychange", () => {
   } else {
     log("Touche « Se connecter à Spotify » pour commencer.");
   }
-
   updateUI();
 })();
 </script>
