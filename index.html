@@ -519,4 +519,293 @@ function trackRow(t) {
 }
 function renderPicker() {
   const fresh = pickerTracks.filter(t => !isPlayed(t.id)), done = pickerTracks.filter(t => isPlayed(t.id));
-  $("pickCount").textContent = fresh.length + " à
+  $("pickCount").textContent = fresh.length + " à jouer · " + done.length + " jouée(s) / " + pickerTracks.length;
+  const nodes = fresh.map(trackRow);
+  if (done.length) {
+    const h = document.createElement("div"); h.className = "sep2"; h.textContent = "Déjà jouées (" + done.length + ")";
+    nodes.push(h, ...done.map(trackRow));
+  }
+  $("trackList").replaceChildren(...nodes);
+  $("pickReset").disabled = !done.length;
+}
+function openPicker(tracks) {
+  pickerTracks = tracks;
+  $("pickTitle").textContent = iconFor(curCat.name) + " " + curCat.name;
+  renderPicker();
+  $("pickRandom").onclick = () => { closeOverlay("picker"); pickTrack(randomUnplayed(tracks)); };
+  $("pickReset").onclick = () => {
+    if (!confirm("Remettre toutes les chansons de « " + curCat.name + " » à « non jouée » ?")) return;
+    const ids = new Set(pickerTracks.map(t => t.id));
+    state.played = state.played.filter(x => !ids.has(x)); save(); renderCats(); renderPicker();
+  };
+  openOverlay("picker");
+}
+function pickTrack(t) {
+  if (!t) return;
+  curTrack = t; revealed = false; started = false;
+  save(); renderAll();
+  $("playBtn").focus();
+}
+
+async function play() {
+  const id = device();
+  if (!id) { setMsg("Aucun appareil de lecture : ouvre ⚙ Spotify."); openOverlay("settings"); return false; }
+  if (player && id === browserDeviceId) await activateAudio();
+  const q = "/me/player/play?device_id=" + encodeURIComponent(id);
+  const body = started ? undefined : { uris: [curTrack.uri], position_ms: state.start * 1000 };
+  let r = await api("PUT", q, body);
+  if (r.status === 404 && await transfer(id)) { await sleep(800); r = await api("PUT", q, body); }
+  if (r.status === 204 || r.status === 202) return true;
+  setMsg(r.status === 404 ? "Appareil introuvable : ouvre l'app Spotify, puis ⚙ → Actualiser." : "Spotify a refusé la lecture (HTTP " + r.status + ").");
+  log("Lecture HTTP " + r.status + " " + r.text.slice(0, 300), "err");
+  return false;
+}
+function stop() {
+  clearTimeout(stopTimer); stopTimer = null;
+  if (playing && device()) api("PUT", "/me/player/pause?device_id=" + encodeURIComponent(device())).catch(() => {});
+  playing = false; renderPlay();
+}
+async function togglePlay() {
+  if (!curTrack || busy) return;
+  if (playing) { stop(); return; }
+  busy = true; setMsg("");
+  try {
+    if (await play()) {
+      if (!started) setPlayed(curTrack.id, true);
+      started = true; playing = true; renderPlay();
+      if (state.dur > 0) stopTimer = setTimeout(stop, state.dur * 1000);
+    }
+  } catch (e) { setMsg(e.message); } finally { busy = false; }
+}
+function reveal() { if (curTrack) { revealed = true; renderPlay(); } }
+function award(i, sign) {
+  const t = state.teams[i]; if (!t) return;
+  t.points += sign * state.points; save(); renderTeams();
+}
+function nextRound() {
+  stop();
+  state.round++; state.turn = (state.turn + 1) % state.teams.length;
+  curCat = null; curTrack = null; revealed = false; started = false;
+  $("search").value = "";
+  save(); setMsg(""); renderAll();
+}
+
+// ===== ÉCRAN PUBLIC (2e fenêtre) =====
+function publicOpen() { return !!publicWin && !publicWin.closed; }
+function openPublic() {
+  publicWin = window.open(REDIRECT_URI + "?ecran=public", "avlt_public", "popup,width=1280,height=800");
+  if (!publicWin) { setMsg("Fenêtre bloquée : autorise les fenêtres contextuelles pour ce site."); return; }
+  setTimeout(() => { broadcast(); renderPlay(); }, 800);
+}
+function snapshot() {
+  return {
+    round: state.round, turn: state.turn, points: state.points,
+    teams: state.teams.map(t => ({ name: t.name, points: t.points })),
+    cats: state.cats.map(c => ({ id: c.id, name: c.name })),
+    curCat: curCat ? { id: curCat.id, name: curCat.name } : null,
+    hasTrack: !!curTrack, playing, started, revealed,
+    // Le titre n'est JAMAIS envoyé à l'écran public avant « Révéler »
+    answer: revealed && curTrack ? { name: curTrack.name, artist: curTrack.artist, year: curTrack.year, img: curTrack.img } : null
+  };
+}
+function broadcast() {
+  if (PUBLIC || bQueued) return;
+  bQueued = true;
+  queueMicrotask(() => {
+    bQueued = false;
+    const snap = snapshot();
+    try { if (bc) bc.postMessage({ type: "state", snap }); } catch {}
+    try { localStorage.setItem("avlt_public", JSON.stringify(snap)); } catch {}
+  });
+}
+function applySnapshot(s) {
+  if (!s || !Array.isArray(s.teams)) return;
+  state.round = s.round; state.turn = s.turn; state.points = s.points;
+  state.teams = s.teams; state.cats = s.cats || [];
+  curCat = s.curCat; playing = !!s.playing; started = !!s.started; revealed = !!s.revealed;
+  curTrack = s.answer || (s.hasTrack ? { name: "", artist: "", year: "", img: "" } : null);
+  renderAll();
+}
+function initPublic() {
+  document.body.classList.add("public");
+  document.title = "À vous le titre ! — Écran public";
+  try { applySnapshot(JSON.parse(localStorage.getItem("avlt_public") || "null")); } catch {}
+  if (bc) { bc.onmessage = e => { if (e.data && e.data.type === "state") applySnapshot(e.data.snap); }; bc.postMessage({ type: "hello" }); }
+  window.addEventListener("storage", e => { if (e.key === "avlt_public" && e.newValue) { try { applySnapshot(JSON.parse(e.newValue)); } catch {} } });
+  $("fsBtn").addEventListener("click", () => { const el = document.documentElement; (el.requestFullscreen || el.webkitRequestFullscreen || (() => {})).call(el); });
+  renderAll();
+}
+
+// ===== AFFICHAGE =====
+function setMsg(t) { $("msg").textContent = t; }
+function renderAll() { renderHeader(); renderCats(); renderPlay(); renderTeams(); broadcast(); }
+function renderHeader() {
+  $("roundPill").textContent = "Manche " + state.round;
+  const t = state.teams[state.turn % state.teams.length];
+  $("turnText").textContent = t ? "Au tour de " + (t.name.match(/^[ÉéEe]quipe/) ? "l'" + t.name.charAt(0).toLowerCase() + t.name.slice(1) : t.name) + " de choisir" : "";
+  $("spotBtn").classList.toggle("on", !!accessToken && !!device());
+}
+function renderCats() {
+  const q = $("search").value.trim().toLowerCase();
+  let list = state.cats;
+  if (q) {
+    const pool = allPlaylists.length ? allPlaylists : state.cats;
+    list = pool.filter(p => p.name.toLowerCase().includes(q)).slice(0, 12);
+  }
+  if (!list.length) {
+    const d = document.createElement("div"); d.className = "empty";
+    d.textContent = PUBLIC ? "En attente de l'animateur…" : !accessToken ? "Connecte-toi à Spotify (bouton ⚙ en haut à droite)." :
+      q ? "Aucune liste trouvée." : "Aucune catégorie. Ouvre ⚙, touche « Charger mes listes » et coche celles à utiliser.";
+    $("cats").replaceChildren(d); return;
+  }
+  $("cats").replaceChildren(...list.map(c => {
+    const b = document.createElement("button"); b.type = "button";
+    b.className = "cat" + (curCat && curCat.id === c.id ? " sel" : "");
+    b.disabled = PUBLIC ? false : !accessToken;
+    if (PUBLIC) b.tabIndex = -1;
+    const ic = document.createElement("span"); ic.className = "ic"; ic.textContent = iconFor(c.name);
+    const nm = document.createElement("span"); nm.textContent = c.name;
+    b.append(ic, nm);
+    const cached = trackCache[c.id];
+    if (cached) { const sm = document.createElement("small"); sm.textContent = cached.filter(t => !state.played.includes(t.id)).length + " restante(s)"; b.append(sm); }
+    b.addEventListener("click", () => chooseCategory({ id: c.id, name: c.name }));
+    return b;
+  }));
+}
+function renderPlay() {
+  const wave = $("wave");
+  if (!wave.children.length) {
+    const hs = [18, 30, 46, 64, 90, 60, 110, 78, 140, 96, 70, 120, 84, 52, 100, 66, 40, 28, 18];
+    wave.replaceChildren(...hs.map((h, i) => { const e = document.createElement("i"); e.style.height = h + "px"; e.style.animationDelay = (i * 0.07) + "s"; return e; }));
+  }
+  wave.classList.toggle("on", playing);
+  $("maskChip").textContent = !curCat ? "Choisis une catégorie" : !curTrack ? "Choisis la chanson…" : revealed ? "Réponse" : "Titre et artiste masqués";
+  $("playBtn").disabled = !curTrack;
+  $("playBtn").textContent = playing ? "⏸ Pause" : started ? "▶ Reprendre" : "▶ Faire jouer";
+  $("revealBtn").disabled = !curTrack || revealed;
+  const a = $("answer"); a.replaceChildren();
+  if (revealed && curTrack) {
+    if (curTrack.img) { const im = document.createElement("img"); im.src = curTrack.img; im.alt = ""; a.append(im); }
+    const s = document.createElement("span"); s.textContent = curTrack.name + " — " + curTrack.artist + (curTrack.year ? " (" + curTrack.year + ")" : ""); a.append(s);
+  }
+  $("pickInfo").textContent = curCat ? "📂 " + curCat.name : "";
+  // Quand l'écran public est ouvert, l'animateur voit le titre sur SA fenêtre seulement
+  $("animHint").textContent = !PUBLIC && publicOpen() && curTrack && !revealed ? "🎧 Animateur : " + curTrack.name + " — " + curTrack.artist : "";
+  broadcast();
+}
+function renderTeams() {
+  const turnIdx = state.turn % state.teams.length;
+  $("teams").replaceChildren(...state.teams.map((t, i) => {
+    const row = document.createElement("div"); row.className = "team" + (i === turnIdx ? " turn" : "");
+    const nm = document.createElement("div"); nm.className = "nm"; nm.textContent = t.name;
+    const sc = document.createElement("div"); sc.className = "sc"; sc.textContent = t.points;
+    const minus = document.createElement("button"); minus.type = "button"; minus.className = "minus"; minus.textContent = "−";
+    minus.setAttribute("aria-label", "Retirer " + state.points + " points à " + t.name);
+    minus.addEventListener("click", () => award(i, -1));
+    const plus = document.createElement("button"); plus.type = "button"; plus.className = "plus"; plus.textContent = "+" + state.points;
+    plus.setAttribute("aria-label", "Ajouter " + state.points + " points à " + t.name);
+    plus.addEventListener("click", () => award(i, 1));
+    row.append(nm, sc, minus, plus); return row;
+  }));
+  broadcast();
+}
+
+// ===== PARAMÈTRES =====
+function openOverlay(id) { $(id).hidden = false; const f = $(id).querySelector("button"); if (f) f.focus(); }
+function closeOverlay(id) { $(id).hidden = true; }
+function updateSettingsUI() {
+  const c = !!accessToken;
+  $("status").textContent = c ? "Connecté ✓" : "Non connecté";
+  $("login").hidden = c; $("logout").hidden = !c;
+  $("deviceSelect").disabled = !c; $("refreshDevices").disabled = !c; $("loadPlaylists").disabled = !c;
+  $("activate").disabled = !player;
+  renderHeader();
+}
+function fillSettings() {
+  $("teamNames").value = state.teams.map(t => t.name).join(", ");
+  $("optPoints").value = state.points; $("optStart").value = state.start; $("optDur").value = state.dur; $("optChoose").checked = state.choose;
+}
+function applySettings(resetScores) {
+  const names = $("teamNames").value.split(",").map(x => x.trim().slice(0, 30)).filter(Boolean);
+  if (!names.length || names.length > 8 || new Set(names.map(n => n.toLowerCase())).size !== names.length) {
+    $("setMsg").textContent = "Entre de 1 à 8 noms d'équipes différents."; return false;
+  }
+  const old = state.teams;
+  state.teams = names.map((name, i) => ({ name, points: resetScores ? 0 : (old.find(o => o.name === name)?.points ?? 0) }));
+  state.points = clamp($("optPoints").value, 1, 100, 10);
+  state.start = clamp($("optStart").value, 0, 600, 30);
+  state.dur = clamp($("optDur").value, 0, 600, 15);
+  state.choose = $("optChoose").checked;
+  if (resetScores) { state.round = 1; state.turn = 0; state.played = []; curCat = null; curTrack = null; revealed = false; started = false; stop(); }
+  fillSettings(); save(); renderAll();
+  $("setMsg").textContent = resetScores ? "✅ Nouvelle partie prête." : "✅ Enregistré.";
+  return true;
+}
+
+// ===== ÉVÉNEMENTS =====
+$("spotBtn").addEventListener("click", () => { fillSettings(); openOverlay("settings"); });
+$("pubBtn").addEventListener("click", openPublic);
+if (bc && !PUBLIC) bc.onmessage = e => { if (e.data && e.data.type === "hello") broadcast(); };
+$("setClose").addEventListener("click", () => { applySettings(false); closeOverlay("settings"); });
+$("pickClose").addEventListener("click", () => closeOverlay("picker"));
+$("login").addEventListener("click", login);
+$("logout").addEventListener("click", logout);
+$("refreshDevices").addEventListener("click", () => refreshDevices(false));
+$("activate").addEventListener("click", activateAudio);
+$("deviceSelect").addEventListener("change", () => { localStorage.setItem("spotify_device", device()); updateSettingsUI(); });
+$("loadPlaylists").addEventListener("click", loadPlaylists);
+["fOwn", "fMin"].forEach(id => $(id).addEventListener("change", renderPlaylistChoices));
+$("plFilter").addEventListener("input", renderPlaylistChoices);
+$("applySettings").addEventListener("click", () => applySettings(false));
+$("newGame").addEventListener("click", () => { if (confirm("Remettre les scores à zéro et recommencer à la manche 1 ?")) applySettings(true); });
+$("search").addEventListener("input", renderCats);
+$("playBtn").addEventListener("click", togglePlay);
+$("revealBtn").addEventListener("click", reveal);
+$("nextRound").addEventListener("click", nextRound);
+
+document.addEventListener("keydown", e => {
+  if (PUBLIC) return;
+  if (e.key === "Escape") { closeOverlay("picker"); if (!$("settings").hidden) { applySettings(false); closeOverlay("settings"); } return; }
+  if (!$("picker").hidden || !$("settings").hidden) return;
+  if (e.target.matches("input, select, textarea") || e.ctrlKey || e.metaKey || e.altKey) return;
+  const k = e.key.toLowerCase();
+  if (k === " ") { e.preventDefault(); togglePlay(); }
+  else if (k === "r") reveal();
+  else if (k === "arrowright") nextRound();
+  else if (/^[1-8]$/.test(k)) award(+k - 1, 1);
+});
+document.addEventListener("visibilitychange", () => { if (!PUBLIC && document.visibilityState === "visible" && accessToken) refreshDevices(); });
+
+// ===== DÉMARRAGE =====
+(async function init() {
+  if (PUBLIC) { initPublic(); return; }
+  load(); fillSettings(); renderAll();
+  restoreTokens();
+  const p = new URLSearchParams(location.search), code = p.get("code");
+  if (p.get("error")) { log("Autorisation refusée : " + p.get("error"), "err"); history.replaceState({}, "", REDIRECT_URI); }
+  if (code) {
+    const v = sessionStorage.getItem("pkce_verifier");
+    if (!v || sessionStorage.getItem("pkce_state") !== p.get("state")) log("État OAuth invalide.", "err");
+    else {
+      try { acceptTokens(await tokenRequest({ client_id: CLIENT_ID, grant_type: "authorization_code", code, redirect_uri: REDIRECT_URI, code_verifier: v })); log("Authentification réussie."); }
+      catch (e) { log("Échec OAuth : " + e.message, "err"); }
+    }
+    sessionStorage.removeItem("pkce_verifier"); sessionStorage.removeItem("pkce_state");
+    history.replaceState({}, "", REDIRECT_URI);
+  }
+  if (accessToken) {
+    try {
+      await validToken();
+      const miss = SCOPES.filter(s => !grantedScopes.split(" ").includes(s));
+      if (miss.length) { log("Autorisations manquantes : " + miss.join(", "), "warn"); $("setMsg").textContent = "⚠️ Déconnecte-toi puis reconnecte-toi pour donner accès à tes listes."; }
+      setupPlayer(); await refreshDevices();
+      if (!miss.length) loadPlaylists();
+    } catch (e) { log(e.message, "err"); logout(); }
+  }
+  updateSettingsUI(); renderAll();
+  if (!accessToken || !state.cats.length) { fillSettings(); openOverlay("settings"); }
+})();
+</script>
+<script src="https://sdk.scdn.co/spotify-player.js" async></script>
+</body>
+</html>
